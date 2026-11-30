@@ -1,6 +1,7 @@
 #include "network_mqtt.h"
 #include "sensors.h"
 #include <WiFi.h>
+#include "esp_wifi.h"
 #include <cstdio>
 #include <cstring>
 #include "mqtt_client.h"
@@ -57,6 +58,10 @@ void network_init(const char* ssid, const char* password) {
         printf(".");
     }
     printf("\n[WiFi] Polaczono! IP: %s\n", WiFi.localIP().toString().c_str());
+
+    // Wylaczenie oszczedzania energii modemu Wi-Fi na czas testu
+    WiFi.setSleep(true);
+    esp_wifi_set_ps(WIFI_PS_MIN_MODEM);
 
     esp_mqtt_client_config_t mqtt_cfg = {};
     mqtt_cfg.broker.address.uri = "mqtt://broker.emqx.io:1883";
