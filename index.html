@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Plant Guard</title>
+  <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+  <style>
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      max-width: 480px;
+      margin: 40px auto;
+      padding: 0 16px;
+      background: #111;
+      color: #eee;
+    }
+    .card {
+      background: #1c1c1e;
+      border-radius: 12px;
+      padding: 20px;
+      margin-bottom: 16px;
+    }
+    .status { font-weight: 600; margin-bottom: 12px; }
+    .val { font-size: 2rem; font-weight: 700; margin: 8px 0 16px; }
+    button {
+      padding: 12px 16px;
+      margin-right: 8px;
+      margin-bottom: 8px;
+      border: 0;
+      border-radius: 8px;
+      font-size: 1rem;
+      font-weight: 600;
+      cursor: pointer;
+      background: #2c2c2e;
+      color: #fff;
+    }
+    button.primary { background: #0a84ff; }
+    pre {
+      background: #141416;
+      padding: 12px;
+      border-radius: 8px;
+      overflow-x: auto;
+      font-size: 0.85rem;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div id="status" class="status">Status: łączenie...</div>
+    <div>Napięcie baterii:</div>
+    <div id="batt" class="val">-- V</div>
+    <button class="primary" onclick="sendCmd('GET_DATA')">Odśwież (GET_DATA)</button>
+    <button onclick="sendCmd('PUMP_ON')">Podlej (PUMP_ON)</button>
+  </div>
+
+  <div class="card">
+    <div>Ostatnia paczka:</div>
+    <pre id="raw">brak danych</pre>
+  </div>
+
+  <script>
+    const BROKER_URL = "wss://broker.emqx.io:8084/mqtt";
+    const TOPIC_TELEMETRY = "eit/plant_guard_426871_9f2a/telemetry";
+    const TOPIC_COMMAND   = "eit/plant_guard_426871_9f2a/command";
+
+    const statusEl = document.getElementById("status");
+    const battEl   = document.getElementById("batt");
+    const rawEl    = document.getElementById("raw");
+
+    const client = mqtt.connect(BROKER_URL, {
+      clientId: "web_" + Math.random().toString(16).slice(2, 10),
+      clean: true,
+      reconnectPeriod: 3000
+    });
+
+    client.on("connect", () => {
+      statusEl.textContent = "Status: połączono (WSS)";
+      client.subscribe(TOPIC_TELEMETRY, { qos: 0 });
+      client.publish(TOPIC_COMMAND, "GET_DATA", { qos: 0 });
+    });
+
+    client.on("reconnect", () => {
+      statusEl.textContent = "Status: ponowne łączenie...";
+    });
+
+    client.on("offline", () => {
+      statusEl.textContent = "Status: offline";
+    });
+
+    client.on("error", (err) => {
+      statusEl.textContent = "Status: błąd (" + err.message + ")";
+    });
+
+    client.on("message", (topic, message) => {
+      const text = message.toString();
+      if (topic === TOPIC_TELEMETRY) {
+        rawEl.textContent = text;
+        try {
+          const data = JSON.parse(text);
+          if (typeof data.batt === "number") {
+            battEl.textContent = data.batt.toFixed(2) + " V";
+          }
+        } catch (_) {}
+      }
+    });
+
+    function sendCmd(cmd) {
+      if (client.connected) {
+        client.publish(TOPIC_COMMAND, cmd, { qos: 0 });
+      }
+    }
+  </script>
+</body>
+</html>
