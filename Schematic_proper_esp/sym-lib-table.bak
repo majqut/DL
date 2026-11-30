@@ -1,0 +1,5 @@
+(sym_lib_table
+	(version 7)
+	(lib (name "ESP32-DEVKIT-V1") (type "KiCad") (uri "C:/Users/marci/Downloads/ESP32-DEVKIT-V1/ESP32-DEVKIT-V1.kicad_sym") (options "") (descr ""))
+	(lib (name "BMS") (type "KiCad") (uri "C:/Users/marci/Downloads/BMS/BMS.kicad_sym") (options "") (descr ""))
+)

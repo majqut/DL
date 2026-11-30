@@ -1,0 +1,5 @@
+(fp_lib_table
+	(version 7)
+	(lib (name "P2N2222A") (type "KiCad") (uri "C:/Users/marci/Downloads/P2N2222A") (options "") (descr ""))
+	(lib (name "BMS") (type "KiCad") (uri "C:/Users/marci/Downloads/BMS") (options "") (descr ""))
+)
