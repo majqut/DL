@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Plant Guard — Panel zdalny</title>
-  <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
   <style>
     :root {
       --bg: #0c0f14;
@@ -330,75 +330,94 @@
       statusText.textContent = text;
     }
 
-    const client = mqtt.connect(BROKER_URL, {
-      clientId: "plant_guard_web_" + Math.random().toString(16).slice(2, 10),
-      clean: true,
-      reconnectPeriod: 3000
+    window.addEventListener("error", (e) => {
+      setBadge("error", "Błąd skryptu");
+      addLog(`Błąd JS: ${e.message}`);
     });
 
-    client.on("connect", () => {
-      setBadge("connected", "Połączono");
-      addLog("Połączono z brokerem EMQX (WSS:8084)");
-      client.subscribe(TOPIC_TELEMETRY, { qos: 0 }, (err) => {
-        if (!err) {
-          addLog(`Subskrypcja aktywna: ${TOPIC_TELEMETRY}`);
-          client.publish(TOPIC_COMMAND, "GET_DATA", { qos: 0 });
-          addLog("Wysłano początkowe żądanie GET_DATA");
+    if (typeof mqtt === "undefined") {
+      setBadge("error", "Brak biblioteki MQTT");
+      addLog("Nie udało się pobrać mqtt.min.js z CDN (sprawdź internet lub blokadę treści).");
+    } else {
+      addLog(`Prot: ${location.protocol} | Próba połączenia z ${BROKER_URL}`);
+
+      const client = mqtt.connect(BROKER_URL, {
+        clientId: "plant_guard_web_" + Math.random().toString(16).slice(2, 10),
+        clean: true,
+        connectTimeout: 8000,
+        reconnectPeriod: 3000
+      });
+
+      client.on("connect", () => {
+        setBadge("connected", "Połączono");
+        addLog("Połączono z brokerem EMQX (WSS:8084)");
+        client.subscribe(TOPIC_TELEMETRY, { qos: 0 }, (err) => {
+          if (!err) {
+            addLog(`Subskrypcja aktywna: ${TOPIC_TELEMETRY}`);
+            client.publish(TOPIC_COMMAND, "GET_DATA", { qos: 0 });
+            addLog("Wysłano początkowe żądanie GET_DATA");
+          } else {
+            addLog(`Błąd subskrypcji: ${err.message}`);
+          }
+        });
+      });
+
+      client.on("reconnect", () => {
+        setBadge("", "Ponowne łączenie...");
+        addLog("Próba ponownego połączenia z brokerem...");
+      });
+
+      client.on("offline", () => {
+        setBadge("error", "Offline");
+        addLog("Klient MQTT przeszedł w stan offline");
+      });
+
+      client.on("close", () => {
+        addLog("Połączenie WebSocket zostało zamknięte");
+      });
+
+      client.on("error", (err) => {
+        setBadge("error", "Błąd połączenia");
+        addLog(`Błąd MQTT: ${err && err.message ? err.message : err}`);
+      });
+
+      client.on("message", (topic, message) => {
+        const text = message.toString();
+        if (topic !== TOPIC_TELEMETRY) return;
+
+        rawPayload.textContent = text;
+        lastUpdate.textContent = `Ostatnia aktualizacja: ${nowTime()}`;
+        addLog(`Odebrano telemetrię: ${text}`);
+
+        try {
+          const data = JSON.parse(text);
+          if (typeof data.batt === "number") {
+            battValue.textContent = `${data.batt.toFixed(2)} V`;
+            battHint.textContent = data.batt < 3.3 ? "Niski poziom baterii" : "Zasilanie w normie";
+          }
+        } catch (e) {
+          addLog("Uwaga: odebrano payload niebędący poprawnym JSON-em");
         }
       });
-    });
 
-    client.on("reconnect", () => {
-      setBadge("", "Ponowne łączenie...");
-      addLog("Próba ponownego połączenia z brokerem...");
-    });
-
-    client.on("offline", () => {
-      setBadge("error", "Offline");
-      addLog("Klient MQTT przeszedł w stan offline");
-    });
-
-    client.on("error", (err) => {
-      setBadge("error", "Błąd połączenia");
-      addLog(`Błąd MQTT: ${err.message}`);
-    });
-
-    client.on("message", (topic, message) => {
-      const text = message.toString();
-      if (topic !== TOPIC_TELEMETRY) return;
-
-      rawPayload.textContent = text;
-      lastUpdate.textContent = `Ostatnia aktualizacja: ${nowTime()}`;
-      addLog(`Odebrano telemetrię: ${text}`);
-
-      try {
-        const data = JSON.parse(text);
-        if (typeof data.batt === "number") {
-          battValue.textContent = `${data.batt.toFixed(2)} V`;
-          battHint.textContent = data.batt < 3.3 ? "Niski poziom baterii" : "Zasilanie w normie";
+      window.sendCmd = function(cmd) {
+        if (!client.connected) {
+          feedbackEl.textContent = "Brak połączenia z brokerem";
+          addLog(`Nie wysłano ${cmd} — brak połączenia`);
+          return;
         }
-      } catch (e) {
-        addLog("Uwaga: odebrano payload niebędący poprawnym JSON-em");
-      }
-    });
 
-    function sendCmd(cmd) {
-      if (!client.connected) {
-        feedbackEl.textContent = "Brak połączenia z brokerem";
-        addLog(`Nie wysłano ${cmd} — brak połączenia`);
-        return;
-      }
+        client.publish(TOPIC_COMMAND, cmd, { qos: 0 });
+        feedbackEl.textContent = `Wysłano: ${cmd}`;
+        addLog(`Wysłano komendę: ${cmd}`);
 
-      client.publish(TOPIC_COMMAND, cmd, { qos: 0 });
-      feedbackEl.textContent = `Wysłano: ${cmd}`;
-      addLog(`Wysłano komendę: ${cmd}`);
-
-      if (cmd === "PUMP_ON") {
-        pumpState.textContent = "Podlewanie...";
-        setTimeout(() => {
-          pumpState.textContent = "Gotowy";
-        }, 3000);
-      }
+        if (cmd === "PUMP_ON") {
+          pumpState.textContent = "Podlewanie...";
+          setTimeout(() => {
+            pumpState.textContent = "Gotowy";
+          }, 3000);
+        }
+      };
     }
   </script>
 </body>
